@@ -7,6 +7,7 @@
 
 #include "ShareHash.h"
 #include "../MapInterface.h"
+#include <memory>
 
 template<class Key, class Value>
 class ShareHashInterface : public MapInterface<Key, Value>{
@@ -22,13 +23,13 @@ public:
     long long memory_consumption();
 
 private:
-    ShareHash::sharehash<Key, Value> *index;
+    std::unique_ptr<ShareHash::sharehash<Key, Value>> index;
 
 };
 
 template<class Key, class Value>
 void ShareHashInterface<Key, Value>::init() {
-    index = new ShareHash::sharehash<Key, Value>();
+    index = std::make_unique<ShareHash::sharehash<Key, Value>>();
 }
 
 template<class Key, class Value>

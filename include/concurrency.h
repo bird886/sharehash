@@ -23,23 +23,39 @@ namespace ShareHash{
         }
 
         void lock(){
-            while(lock_.exchange(true)){}
+            // 添加自旋等待优化，减少总线流量
+            while(lock_.exchange(true, std::memory_order_acquire)){
+                // 在循环中添加短暂等待，减少CPU使用
+                while(lock_.load(std::memory_order_relaxed)) {
+                    #if defined(__x86_64__) || defined(__i386__)
+                    __asm__ __volatile__ ("pause" ::: "memory");
+                    #elif defined(__aarch64__)
+                    __asm__ __volatile__ ("yield" ::: "memory");
+                    #endif
+                }
+            }
         }
 
         bool try_lock() {
-            return !lock_.exchange(true);
+            return !lock_.exchange(true, std::memory_order_acquire);
         }
 
         void unlock(){
-            while(!lock_.exchange(false)){}
+            lock_.store(false, std::memory_order_release);
         }
 
         bool test(){
-            return lock_.load();
+            return lock_.load(std::memory_order_acquire);
         }
 
         void wait(){
-            while(lock_.load()){};
+            while(lock_.load(std::memory_order_acquire)){
+                #if defined(__x86_64__) || defined(__i386__)
+                __asm__ __volatile__ ("pause" ::: "memory");
+                #elif defined(__aarch64__)
+                __asm__ __volatile__ ("yield" ::: "memory");
+                #endif
+            }
         }
     private:
         std::atomic_bool lock_;

@@ -5,6 +5,7 @@
 #include <iostream>
 #include <chrono>
 #include <map>
+#include <memory>
 #include <boost/program_options.hpp>
 #include <random>
 #include <vector>
@@ -16,17 +17,21 @@
 #include "./competitors/Cuckoo/CuckooMapInterface.h"
 #include "./competitors/SparseHash/SparseHash.h"
 
-struct configuration{
+struct configuration
+{
     int datasetNumber;
-    MapInterface<uint64_t, uint64_t > *hashmap;
+    std::unique_ptr<MapInterface<uint64_t, uint64_t>> hashmap;
     int initRatio;
     double readRatio;
     double writeRatio;
     int threadNumber;
 };
 
-int main(int argc, char** argv) {
-
+int main(int argc, char** argv)
+{
+    // int* a = new int[10];
+    // a[20] = 5;  // 明确越界
+    // std::cout<<a[20];
     //benchmark configuration
     struct configuration config;
     config.datasetNumber = 0;
@@ -39,65 +44,83 @@ int main(int argc, char** argv) {
 
     boost::program_options::options_description desc("Allowed options");
     desc.add_options()
-            ("hashmap-type,t", boost::program_options::value<std::string>(), "Input hashmap type")
-            ("dataset-size,d", boost::program_options::value<std::string>(), "Dataset size")
-            ("init-ratio,i", boost::program_options::value<std::string>(), "Init ratio")
-            ("read-ratio,r", boost::program_options::value<std::string>(), "Read ratio")
-            ("thread-number,p", boost::program_options::value<std::string>(), "Thread number")
-            ("help", "Print help message");
+        ("hashmap-type,t", boost::program_options::value<std::string>(), "Input hashmap type")
+        ("dataset-size,d", boost::program_options::value<std::string>(), "Dataset size")
+        ("init-ratio,i", boost::program_options::value<std::string>(), "Init ratio")
+        ("read-ratio,r", boost::program_options::value<std::string>(), "Read ratio")
+        ("thread-number,p", boost::program_options::value<std::string>(), "Thread number")
+        ("help", "Print help message");
 
     boost::program_options::variables_map vm;
-    try {
+    try
+    {
         boost::program_options::store(boost::program_options::parse_command_line(argc, argv, desc), vm);
         boost::program_options::notify(vm);
-    } catch (const boost::program_options::error &e) {
+    }
+    catch (const boost::program_options::error& e)
+    {
         std::cerr << "Error: " << e.what() << std::endl;
         return 1;
     }
 
-    if (vm.count("hashmap-type")) {
+    if (vm.count("hashmap-type"))
+    {
         std::string hashmapType = vm["hashmap-type"].as<std::string>();
         std::cout << "Hashmap type: " << hashmapType << std::endl;
 
-        if (hashmapType == "unorderedmap") {
-            config.hashmap = new UnorderedMapInterface<uint64_t, uint64_t>;
-        } else if (hashmapType == "mapembed") {
-            config.hashmap = new MapEmbedInterface<uint64_t, uint64_t>;
-        } else if (hashmapType == "sharehash") {
-            config.hashmap = new ShareHashInterface<uint64_t, uint64_t>;
-        } else if (hashmapType == "cuckoohash") {
-            config.hashmap = new CuckooInterface<uint64_t, uint64_t>;
-        } else if (hashmapType == "sparsehash") {
-            config.hashmap = new SparseHashInterface<uint64_t, uint64_t>;
+        if (hashmapType == "unorderedmap")
+        {
+            config.hashmap = std::make_unique<UnorderedMapInterface<uint64_t, uint64_t>>();
+        }
+        else if (hashmapType == "mapembed")
+        {
+            config.hashmap = std::make_unique<MapEmbedInterface<uint64_t, uint64_t>>();
+        }
+        else if (hashmapType == "sharehash")
+        {
+            config.hashmap = std::make_unique<ShareHashInterface<uint64_t, uint64_t>>();
+        }
+        else if (hashmapType == "cuckoohash")
+        {
+            config.hashmap = std::make_unique<CuckooInterface<uint64_t, uint64_t>>();
+        }
+        else if (hashmapType == "sparsehash")
+        {
+            config.hashmap = std::make_unique<SparseHashInterface<uint64_t, uint64_t>>();
         }
     }
 
-    if (vm.count("dataset-size")) {
+    if (vm.count("dataset-size"))
+    {
         std::string datasetSize = vm["dataset-size"].as<std::string>();
         std::cout << "Dataset size: " << datasetSize << std::endl;
         config.datasetNumber = std::stoi(datasetSize);
     }
 
-    if (vm.count("init-ratio")) {
+    if (vm.count("init-ratio"))
+    {
         std::string initRatio = vm["init-ratio"].as<std::string>();
         std::cout << "Init ratio: " << initRatio << std::endl;
         config.initRatio = std::stod(initRatio);
     }
 
-    if (vm.count("read-ratio")) {
+    if (vm.count("read-ratio"))
+    {
         std::string readRatio = vm["read-ratio"].as<std::string>();
         std::cout << "Read ratio: " << readRatio << std::endl;
         config.readRatio = std::stod(readRatio);
         config.writeRatio = 1.0 - config.readRatio;
     }
 
-    if (vm.count("thread-number")) {
+    if (vm.count("thread-number"))
+    {
         std::string threadNumber = vm["thread-number"].as<std::string>();
         std::cout << "Thread number: " << threadNumber << std::endl;
         config.threadNumber = std::stoi(threadNumber);
     }
 
-    if (vm.count("help")) {
+    if (vm.count("help"))
+    {
         std::cout << desc << std::endl;
         return 0;
     }
@@ -114,9 +137,10 @@ int main(int argc, char** argv) {
 
     dataset.reserve(config.datasetNumber);
     //generate dataset
-    for (int i = 0; i < config.datasetNumber; i++) {
+    for (int i = 0; i < config.datasetNumber; i++)
+    {
         int64_t randomNum = dis(gen);
-        dataset[i] = {randomNum, randomNum};
+        dataset.push_back({randomNum, randomNum});
     }
 
     //start time
@@ -127,20 +151,20 @@ int main(int argc, char** argv) {
     {
         //thread info
         auto thread_id = omp_get_thread_num();
-//        std::cout << thread_id << std::endl;
+        //        std::cout << thread_id << std::endl;
         int range = config.datasetNumber / config.threadNumber;
         int start = range * thread_id;
         int end = start + range;
 
-        for (int i = start; i < end; i++) {
+        for (int i = start; i < end; i++)
+        {
             config.hashmap->insert(dataset[i].first, dataset[i].second);
         }
-
     }
-//    //insert
-//    for(int i = 0 ; i < config.datasetNumber ; i++){
-//        config.hashmap->insert(dataset[i].first, dataset[i].second);
-//    }
+    //    //insert
+    //    for(int i = 0 ; i < config.datasetNumber ; i++){
+    //        config.hashmap->insert(dataset[i].first, dataset[i].second);
+    //    }
     //stop timing
     auto end = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double> duration = end - start;
@@ -155,16 +179,16 @@ int main(int argc, char** argv) {
     {
         //thread info
         auto thread_id = omp_get_thread_num();
-//        std::cout << thread_id << std::endl;
+        //        std::cout << thread_id << std::endl;
         int range = config.datasetNumber / config.threadNumber;
         int start = range * thread_id;
         int end = start + range;
         uint64_t get_val = 0;
 
-        for (int i = start; i < end; i++) {
+        for (int i = start; i < end; i++)
+        {
             config.hashmap->get(dataset[i].first, get_val);
         }
-        
     }
 
     end = std::chrono::high_resolution_clock::now();
@@ -175,7 +199,7 @@ int main(int argc, char** argv) {
     std::cout << "Hashmap read throughput: " << throughput << " elements/second" << std::endl;
 
     //memory consumption
-    std::cout << "Space consumption: " << config.hashmap->memory_consumption() << "bytes" << std:: endl;
+    std::cout << "Space consumption: " << config.hashmap->memory_consumption() << "bytes" << std::endl;
 
     return 0;
 }
